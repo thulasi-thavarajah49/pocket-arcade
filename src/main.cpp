@@ -1,70 +1,60 @@
 #include <Arduino.h>
-#include <TFT_eSPI.h>
 
-TFT_eSPI tft = TFT_eSPI();
+const int LOAD_PIN = 43;  // TXD
+const int CLOCK_PIN = 16;
+const int DATA_PIN = 44;  // RXD
 
-const int START_BUTTON_PIN = 3;
+uint8_t readShiftRegister() {
+  // Capture all 8 input states
+  digitalWrite(LOAD_PIN, LOW);
+  delayMicroseconds(5);
+  digitalWrite(LOAD_PIN, HIGH);
+  delayMicroseconds(5);
 
-bool started = false;
+  uint8_t value = 0;
 
-void drawTitleScreen() {
-  tft.fillScreen(TFT_BLACK);
+  for (int i = 0; i < 8; i++) {
+    value <<= 1;
 
-  tft.drawRect(5, 5, tft.width() - 10, tft.height() - 10, TFT_CYAN);
+    if (digitalRead(DATA_PIN) == HIGH) {
+      value |= 1;
+    }
 
-  tft.setTextDatum(MC_DATUM);
+    digitalWrite(CLOCK_PIN, HIGH);
+    delayMicroseconds(5);
+    digitalWrite(CLOCK_PIN, LOW);
+    delayMicroseconds(5);
+  }
 
-  tft.setTextColor(TFT_CYAN, TFT_BLACK);
-  tft.setTextSize(3);
-  tft.drawString("POCKET ARCADE", tft.width() / 2, 80);
-
-  tft.setTextColor(TFT_WHITE, TFT_BLACK);
-  tft.setTextSize(2);
-  tft.drawString("PRESS START", tft.width() / 2, 150);
+  return value;
 }
 
-void drawStartedScreen() {
-  tft.fillScreen(TFT_BLACK);
-
-  tft.drawRect(5, 5, tft.width() - 10, tft.height() - 10, TFT_GREEN);
-
-  tft.setTextDatum(MC_DATUM);
-
-  tft.setTextColor(TFT_GREEN, TFT_BLACK);
-  tft.setTextSize(3);
-  tft.drawString("START!", tft.width() / 2, tft.height() / 2);
+void printByte(uint8_t value) {
+  for (int bit = 7; bit >= 0; bit--) {
+    Serial.print((value >> bit) & 1);
+  }
 }
 
 void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  pinMode(START_BUTTON_PIN, INPUT_PULLUP);
+  pinMode(LOAD_PIN, OUTPUT);
+  pinMode(CLOCK_PIN, OUTPUT);
+  pinMode(DATA_PIN, INPUT);
 
-  // Turn on display backlight
-  pinMode(21, OUTPUT);
-  digitalWrite(21, HIGH);
+  digitalWrite(LOAD_PIN, HIGH);
+  digitalWrite(CLOCK_PIN, LOW);
 
-  tft.init();
-  tft.setRotation(1);
-
-  drawTitleScreen();
-
-  Serial.println("Pocket Arcade ready!");
+  Serial.println("74HC165 test ready");
 }
 
 void loop() {
-  if (!started && digitalRead(START_BUTTON_PIN) == LOW) {
-    started = true;
+  uint8_t buttons = readShiftRegister();
 
-    Serial.println("Start button pressed!");
+  Serial.print("Inputs: ");
+  printByte(buttons);
+  Serial.println();
 
-    drawStartedScreen();
-
-    while (digitalRead(START_BUTTON_PIN) == LOW) {
-      delay(10);
-    }
-
-    delay(50);
-  }
+  delay(200);
 }
